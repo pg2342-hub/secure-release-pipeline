@@ -134,3 +134,10 @@ def test_two_flaws_in_one_package_become_one_task(monkeypatch):
     steps = report.next_steps(facts(monkeypatch, FINDINGS=json.dumps(scans)))
     assert steps[0][1] == "lib 1.0: update to 1.10.0 (CVE-1 and CVE-2)"
     assert len(steps) == 2
+
+
+def test_one_base_image_flaw_in_two_packages_counts_once():
+    flaw = {"VulnerabilityID": "CVE-9", "Severity": "HIGH", "InstalledVersion": "1"}
+    packages = [flaw | {"PkgName": "mount"}, flaw | {"PkgName": "login"}]
+    found = findings.trivy({"Results": [{"Vulnerabilities": packages}]})
+    assert len(findings.merge(found)) == 1

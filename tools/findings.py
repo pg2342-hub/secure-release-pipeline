@@ -129,9 +129,8 @@ def trivy(data):
                     "title": x.get("Title") or x["VulnerabilityID"],
                     "severity": x["Severity"].lower(),
                     "where": f"{x['PkgName']} {x['InstalledVersion']}",
-                    "package": (
-                        x["PkgName"] if ours else x.get("SrcName") or x["PkgName"]
-                    ).lower(),
+                    # One flaw often sits in many packages built from one source.
+                    "package": x["PkgName"].lower() if ours else "base image",
                     "fix": x.get("FixedVersion") or None,
                 }
             )

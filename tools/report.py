@@ -35,6 +35,7 @@ def collect():
         "tests": value("TESTS"),
         "scans": json.loads(scans) if scans.startswith("{") else None,
         "image": value("IMAGE").split("@")[-1],
+        "practice": value("APPROVAL") == "practice",
         "approved_by": value("APPROVED_BY"),
         "approval_note": value("APPROVAL_NOTE"),
         "canary": checks("CANARY"),
@@ -70,6 +71,12 @@ def headline(data):
         "not deployed": f"Version {version} passed the scans and was not deployed.",
         "not finished": f"Version {version} did not get through build and scans.",
     }[data["outcome"]]
+
+
+def counts(scans):
+    names = {"unknown": "not rated yet"}
+    found = [f"{n} {names.get(s, s)}" for s, n in scans["counts"].items()]
+    return ", ".join(found) or "nothing"
 
 
 def version_key(text):
@@ -135,7 +142,8 @@ def stages(data):
     if data["approved_by"]:
         approval = f"Approved by {data['approved_by']}"
     elif data["canary"]:
-        approval = "Skipped in this practice run"
+        skipped = data["practice"]
+        approval = "Skipped in this practice run" if skipped else "Approved in Harness"
     rows = [
         ("Tests", f"{data['tests']} passed" if data["tests"] else "Not finished"),
         ("Scans", f"{scans['total']} findings" if scans else "Not finished"),
@@ -162,8 +170,7 @@ def text(data):
     out += [f"  {name:32} {seen}" for name, seen in stages(data)]
     scans = data["scans"]
     if scans:
-        counts = ", ".join(f"{n} {s}" for s, n in scans["counts"].items()) or "none"
-        out += ["", "WHAT THE SCANS FOUND", f"  {counts}"]
+        out += ["", "WHAT THE SCANS FOUND", f"  {counts(scans)}"]
         for x in scans["findings"]:
             if x["decision"] == "noted":
                 continue
@@ -174,7 +181,7 @@ def text(data):
         noted = scans["total"] - sum(
             x["decision"] != "noted" for x in scans["findings"]
         )
-        out.append(f"  {noted} more are recorded and do not stop a release.")
+        out.append(f"  {noted} are recorded and do not stop a release.")
     for title, key in [
         ("CHECKS ON THE TRIAL COPY", "canary"),
         ("CHECKS AFTER THE FULL RELEASE", "after"),

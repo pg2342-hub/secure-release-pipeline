@@ -180,7 +180,7 @@ STO_STEPS
                   type: HarnessApproval
                   name: A person approves
                   identifier: approve
-                  timeout: 1h
+                  timeout: 4h
                   when:
                     stageStatus: Success
                     condition: <+pipeline.variables.approval> == "person"
@@ -362,6 +362,7 @@ VERIFY_SCRIPT
                       TESTS: <+pipeline.stages.build.spec.execution.steps.test.output.outputVariables.TESTS>
                       FINDINGS: <+pipeline.stages.build.spec.execution.steps.findings.output.outputVariables.FINDINGS>
                       IMAGE: <+pipeline.stages.build.spec.execution.steps.push_image.output.outputVariables.IMAGE>
+                      APPROVAL: <+pipeline.variables.approval>
                       APPROVED_BY: <+pipeline.stages.deploy.spec.execution.steps.approve.output.approvalActivities[0].user.name>
                       APPROVAL_NOTE: <+pipeline.stages.deploy.spec.execution.steps.approve.output.approvalActivities[0].comments>
                       PREVIOUS: <+pipeline.stages.deploy.spec.execution.steps.before.output.outputVariables.PREVIOUS>

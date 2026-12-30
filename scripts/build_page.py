@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from demo_chrome import chrome
-from report import headline, next_steps, stages
+from report import counts, headline, next_steps, stages
 
 REPO = "secure-release-pipeline"
 STEPS = [
@@ -75,7 +75,6 @@ def what_to_do(item):
 
 def found(data):
     scans = data["scans"]
-    counts = ", ".join(f"{n} {s}" for s, n in scans["counts"].items()) or "nothing"
     items = [x for x in scans["findings"] if x["decision"] != "noted"]
     rows = "".join(
         f"<tr><td><b>{esc(x['id'])}</b><div class='ch'>{esc(x['title'])}</div></td>"
@@ -92,7 +91,7 @@ def found(data):
     )
     rest = scans["total"] - len(items)
     return (
-        f"<h3>What the scans found</h3><p>{counts}. {rest} of them are recorded and "
+        f"<h3>What the scans found</h3><p>{counts(scans)}. {rest} are recorded and "
         f"do not stop a release.</p>{table}"
     )
 
