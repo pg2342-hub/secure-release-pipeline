@@ -82,6 +82,17 @@ def next_steps(data):
             steps.append(
                 (x["owner"], f"Remove {x['id']} in {x['where']} by {x['until']}")
             )
+    waiting = (data["scans"] or {}).get("no_fix_yet")
+    if waiting and data["outcome"] == "released":
+        steps.append(
+            (
+                "Platform team",
+                (
+                    f"Rebuild weekly: {waiting} high or critical flaws in the base image "
+                    "have no fix yet"
+                ),
+            )
+        )
     if data["outcome"] == "blocked":
         steps.append(("Payments team", "Send the fixed version through again"))
     if data["outcome"] == "pulled back":

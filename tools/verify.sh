@@ -20,8 +20,16 @@ health=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$URL/healthz")
 version=$(curl -s -m 5 "$URL/version" | sed 's/.*"version":"\([^"]*\)".*/\1/')
 [ "$version" = "$WANT_VERSION" ] && record "Right version" ok "$version" || record "Right version" failed "$version, expected $WANT_VERSION"
 
-running=$("$KUBECTL" -n bank get pods -l "$LABEL" -o jsonpath='{range .items[*]}{.status.containerStatuses[0].imageID}{"\n"}{end}' | sed 's/.*@//' | sort -u)
+images() {
+  "$KUBECTL" -n bank get pods -l "$LABEL" -o jsonpath='{range .items[*]}{.status.containerStatuses[0].imageID}{"\n"}{end}' | sed 's/.*@//' | sort -u
+}
+# Copies of the old version take a few seconds to shut down.
 wanted=${WANT_IMAGE##*@}
+for i in $(seq 20); do
+  running=$(images)
+  [ "$running" = "$wanted" ] && break
+  sleep 3
+done
 if [ -n "$wanted" ] && [ "$running" = "$wanted" ]; then
   record "Same image that was scanned" ok "$(echo "$wanted" | cut -c1-19)"
 else

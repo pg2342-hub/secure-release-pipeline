@@ -128,7 +128,9 @@ def trivy(data):
                     "title": x.get("Title") or x["VulnerabilityID"],
                     "severity": x["Severity"].lower(),
                     "where": f"{x['PkgName']} {x['InstalledVersion']}",
-                    "package": x["PkgName"].lower(),
+                    "package": (
+                        x["PkgName"] if ours else x.get("SrcName") or x["PkgName"]
+                    ).lower(),
                     "fix": x.get("FixedVersion") or None,
                 }
             )
@@ -192,7 +194,7 @@ def main(folder, out):
         for s in ORDER
         if any(x["severity"] == s for x in found)
     }
-    keep = [x for x in found if x["decision"] != "noted" or x["severity"] in ORDER[:2]]
+    keep = [x for x in found if x["decision"] != "noted"]
     for x in keep:
         x.pop("names", None)
         x["title"] = x["title"][:160]
@@ -200,12 +202,14 @@ def main(folder, out):
         "total": len(found),
         "counts": counts,
         "blocking": sum(x["decision"] == "blocks" for x in found),
-        "findings": keep[:25],
-        "left_out": max(len(keep) - 25, 0),
+        "no_fix_yet": sum("no fix" in x.get("why", "") for x in found),
+        "findings": keep,
     }
     pathlib.Path(out).write_text(json.dumps(result, separators=(",", ":")))
     print(f"{len(found)} findings: {counts}")
-    for x in keep:
+    for x in found:
+        if x["severity"] not in ORDER[:2] and x["decision"] == "noted":
+            continue
         fix = f", fixed in {x['fix']}" if x.get("fix") else ""
         print(f"{x['decision']:8} {x['severity']:8} {x['id']} in {x['where']}{fix}")
     print(f"{result['blocking']} stop this release")

@@ -1,0 +1,18 @@
+# Rules the public Semgrep sets do not cover. They missed the search in 1.1.0, because
+# its query is split over two strings.
+rules:
+  - id: sql-built-from-text
+    languages: [python]
+    severity: ERROR
+    message: This query is built out of text, so a caller can change what it asks for. Pass the values as parameters.
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+    patterns:
+      - pattern: $DB.$RUN($QUERY, ...)
+      - metavariable-regex:
+          metavariable: $RUN
+          regex: ^(execute|executemany|executescript)$
+      # Text with {values} inside, or text joined, filled with % or with format().
+      - metavariable-regex:
+          metavariable: $QUERY
+          regex: (?is)^\(?\s*(r?f|fr)["'].*\{|.*["']\s*(\+|%|\.format\()

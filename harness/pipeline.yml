@@ -90,6 +90,7 @@ pipeline:
                         command: |
                           set -e
                           docker run --quiet --rm -v "$PWD:/work" -w /work/app semgrep/semgrep:latest semgrep scan --metrics=off \
+                            --config /work/rules/security/semgrep.yml \
                             --config p/python --config p/security-audit --config p/sql-injection --config p/dockerfile --config p/kubernetes \
                             --json-output=/work/out/semgrep.json --sarif-output=/work/out/semgrep.sarif service k8s
                   - step:

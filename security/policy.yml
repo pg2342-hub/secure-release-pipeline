@@ -7,4 +7,11 @@ block:
   image: [high, critical]
 
 # Risks a named person accepted, with an end date. After that date they block again.
-accepted: []
+accepted:
+  - id: CVE-2024-23342
+    owner: Security lead, Example Bank
+    until: 2027-01-31
+    reason: >-
+      The ecdsa package comes with python-jose and has no fix. The flaw leaks a private key
+      while signing with ECDSA. This service signs with HMAC only, so that code never runs.
+      Move to a token library without ecdsa by the end date.
