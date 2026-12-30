@@ -3,9 +3,9 @@
 import os
 import uuid
 
+import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 
 from payments.store import Store
@@ -31,7 +31,7 @@ def customer(token: HTTPAuthorizationCredentials | None = Depends(bearer)):
         claims = jwt.decode(
             token.credentials, os.environ["TOKEN_KEY"], algorithms=["HS256"]
         )
-    except JWTError as error:
+    except jwt.InvalidTokenError as error:
         raise HTTPException(401, "the token is not valid") from error
     if not claims.get("sub"):
         raise HTTPException(401, "the token names no customer")
