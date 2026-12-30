@@ -50,8 +50,13 @@ class Harness:
     def save(self, path, identifier, body, wrap=None):
         """Create the item, or update it when it is already there."""
         json_type = "application/json"
+        # An infrastructure is found only when its environment is named too.
         exists = self.call(
-            "GET", f"{path}/{identifier}", missing_ok=True, content_type=json_type
+            "GET",
+            f"{path}/{identifier}",
+            params={"environmentIdentifier": body.get("environmentRef")},
+            missing_ok=True,
+            content_type=json_type,
         )
         ids = {k: self.scope[k] for k in ("orgIdentifier", "projectIdentifier")}
         body = {**ids, **body}
