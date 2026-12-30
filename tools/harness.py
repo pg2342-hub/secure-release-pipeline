@@ -49,14 +49,17 @@ class Harness:
 
     def save(self, path, identifier, body, wrap=None):
         """Create the item, or update it when it is already there."""
-        exists = self.call("GET", f"{path}/{identifier}", missing_ok=True)
+        json_type = "application/json"
+        exists = self.call(
+            "GET", f"{path}/{identifier}", missing_ok=True, content_type=json_type
+        )
         ids = {k: self.scope[k] for k in ("orgIdentifier", "projectIdentifier")}
         body = {**ids, **body}
         self.call(
             "PUT" if exists else "POST",
             path,
             body=json.dumps({wrap: body} if wrap else body),
-            content_type="application/json",
+            content_type=json_type,
         )
 
     def save_pipeline(self, identifier, text):
