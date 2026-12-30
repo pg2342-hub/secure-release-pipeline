@@ -1,9 +1,9 @@
 import os
 import uuid
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
-from jose import jwt
 
 from payments.app import app
 
