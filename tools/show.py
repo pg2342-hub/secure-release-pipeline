@@ -25,4 +25,5 @@ for node in nodes(harness.execution(ids[0])):
             message = (node.get("failureInfo") or {}).get("message") or ""
             print("    " + message.replace(harness.account, "<account>")[:500])
             for key in filter(None, keys(node)):
-                print(harness.log(key)[-3500:])
+                text = harness.log(key)
+                print(text if "REPORT_DATA_START" in text else text[-3500:])
