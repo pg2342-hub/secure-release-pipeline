@@ -47,7 +47,7 @@ class Store:
     def search(self, customer, reference):
         with self.lock:
             rows = self.db.execute(
-                f"SELECT * FROM payments WHERE customer = '{customer}' "
-                f"AND reference LIKE '%{reference}%'"
+                "SELECT * FROM payments WHERE customer = ? AND instr(reference, ?) > 0",
+                (customer, reference),
             ).fetchall()
         return [dict(r) for r in rows]

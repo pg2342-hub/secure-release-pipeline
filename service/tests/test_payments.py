@@ -72,3 +72,9 @@ def test_search_by_reference():
     send(name="cy", reference="rent")
     found = client.get("/payments?reference=invoice", headers=login("cy")).json()
     assert [p["reference"] for p in found] == ["invoice 42"]
+
+
+def test_search_treats_code_as_text():
+    send(name="dee", reference="private")
+    trick = {"reference": "' OR 1=1 --"}
+    assert client.get("/payments", params=trick, headers=login("eve")).json() == []
