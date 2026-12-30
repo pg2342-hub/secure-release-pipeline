@@ -1,0 +1,13 @@
+# Reaches only the one trial copy, so the checks can test it on its own.
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments-trial
+  namespace: bank
+spec:
+  selector:
+    app: payments
+    harness.io/track: canary
+  ports:
+    - port: 80
+      targetPort: 8080

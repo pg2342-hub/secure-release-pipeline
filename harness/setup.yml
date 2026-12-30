@@ -1,0 +1,53 @@
+# Everything the pipeline needs inside the Harness project. tools/setup.py saves it.
+connectors:
+  - name: Public GitHub repo
+    identifier: public_repo
+    type: Github
+    spec:
+      url: https://github.com/pg2342-hub/secure-release-pipeline
+      type: Repo
+      authentication: {type: Http, spec: {type: Anonymous}}
+      executeOnDelegate: false
+  - name: Temporary cluster
+    identifier: temporary_cluster
+    type: K8sCluster
+    spec:
+      credential: {type: InheritFromDelegate}
+      delegateSelectors: [release-cluster]
+service:
+  name: payments
+  identifier: payments
+  serviceDefinition:
+    type: Kubernetes
+    spec:
+      manifests:
+        - manifest:
+            identifier: payments
+            type: K8sManifest
+            spec:
+              store:
+                type: Github
+                spec:
+                  connectorRef: public_repo
+                  gitFetchType: Branch
+                  branch: release/<+pipeline.variables.version>
+                  paths: [k8s/payments.yaml]
+              valuesPaths: [k8s/values.yaml]
+              skipResourceVersioning: false
+              enableDeclarativeRollback: false
+environment:
+  name: Bank test
+  identifier: bank_test
+  type: PreProduction
+  tags: {}
+infrastructure:
+  name: Temporary cluster
+  identifier: temporary_cluster
+  environmentRef: bank_test
+  deploymentType: Kubernetes
+  type: KubernetesDirect
+  spec:
+    connectorRef: temporary_cluster
+    namespace: bank
+    releaseName: payments
+  allowSimultaneousDeployments: false

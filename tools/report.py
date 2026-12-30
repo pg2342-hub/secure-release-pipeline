@@ -1,0 +1,173 @@
+"""Print the customer report for one release, from what the pipeline recorded.
+
+Reads the values the pipeline passes in, prints the report, and prints the same
+data as one JSON line between markers so the web page can be built from it.
+"""
+
+import json
+import os
+
+CUSTOMER = "Example Bank"
+SERVICE = "Payments service"
+WIDTH = 78
+
+
+def value(name):
+    """Harness leaves an unfilled expression in place when a step never ran."""
+    text = os.environ.get(name, "").strip()
+    return "" if text in ("null", "None") or text.startswith("<+") else text
+
+
+def checks(name):
+    rows = [r.split("|") for r in value(name).split(";") if r.count("|") == 2]
+    return [{"name": a, "ok": b == "ok", "seen": c} for a, b, c in rows]
+
+
+def collect():
+    scans = value("FINDINGS")
+    data = {
+        "customer": CUSTOMER,
+        "service": SERVICE,
+        "version": value("VERSION"),
+        "run": value("RUN_URL"),
+        "started": value("STARTED"),
+        "tests": value("TESTS"),
+        "scans": json.loads(scans) if scans.startswith("{") else None,
+        "image": value("IMAGE").split("@")[-1],
+        "approved_by": value("APPROVED_BY"),
+        "approval_note": value("APPROVAL_NOTE"),
+        "canary": checks("CANARY"),
+        "after": checks("AFTER"),
+        "rollback": checks("ROLLBACK"),
+        "previous": value("PREVIOUS"),
+    }
+    data["outcome"] = outcome(data)
+    return data
+
+
+def outcome(data):
+    if not data["tests"] or not data["scans"]:
+        return "not finished"
+    if data["scans"]["blocking"]:
+        return "blocked"
+    if data["after"] and all(c["ok"] for c in data["after"]):
+        return "released"
+    if data["rollback"] and all(c["ok"] for c in data["rollback"]):
+        return "pulled back"
+    if data["canary"] or data["after"]:
+        return "needs attention"
+    return "not deployed"
+
+
+def headline(data):
+    version, back = data["version"], data["previous"] or "the previous version"
+    return {
+        "blocked": f"Version {version} was stopped before release.",
+        "released": f"Version {version} is live and passed every check.",
+        "pulled back": f"Version {version} was pulled back. Customers are on {back}.",
+        "needs attention": f"Version {version} failed a check and needs a person now.",
+        "not deployed": f"Version {version} passed the scans and was not deployed.",
+        "not finished": f"Version {version} did not get through build and scans.",
+    }[data["outcome"]]
+
+
+def next_steps(data):
+    failed = [c["name"].lower() for c in data["canary"] + data["after"] if not c["ok"]]
+    steps = []
+    for x in (data["scans"] or {}).get("findings", []):
+        if x["decision"] == "blocks":
+            do = f"update to {x['fix']}" if x.get("fix") else "fix it"
+            steps.append(("Payments team", f"{x['id']} in {x['where']}: {do}"))
+        if x["decision"] == "accepted":
+            steps.append(
+                (x["owner"], f"Remove {x['id']} in {x['where']} by {x['until']}")
+            )
+    if data["outcome"] == "blocked":
+        steps.append(("Payments team", "Send the fixed version through again"))
+    if data["outcome"] == "pulled back":
+        steps.append(("Payments team", f"Find why this failed: {', '.join(failed)}"))
+        steps.append(("Payments team", "Add a test that would have caught it earlier"))
+    if data["outcome"] == "needs attention":
+        steps.append(("On-call engineer", f"Look at: {', '.join(failed)}"))
+    return steps
+
+
+def stages(data):
+    scans = data["scans"]
+
+    def result(rows):
+        bad = [c for c in rows if not c["ok"]]
+        if not rows:
+            return "Not reached"
+        return f"{len(rows) - len(bad)} of {len(rows)} checks passed"
+
+    gate = "Not reached"
+    if scans:
+        n = scans["blocking"]
+        gate = f"Stopped by {n} finding{'s' * (n != 1)}" if n else "Passed"
+    approval = "Not reached"
+    if data["approved_by"]:
+        approval = f"Approved by {data['approved_by']}"
+    elif data["canary"]:
+        approval = "Skipped in this practice run"
+    rows = [
+        ("Tests", f"{data['tests']} passed" if data["tests"] else "Not finished"),
+        ("Scans", f"{scans['total']} findings" if scans else "Not finished"),
+        ("Release gate", gate),
+        ("Approval", approval),
+        ("One trial copy, live traffic", result(data["canary"])),
+        ("Full release", result(data["after"])),
+    ]
+    if data["rollback"]:
+        rows.append(("After pulling back", result(data["rollback"])))
+    return rows
+
+
+def text(data):
+    out = [
+        "=" * WIDTH,
+        f"RELEASE REPORT  {data['customer']} (made up), {data['service']}",
+        "=" * WIDTH,
+        "",
+        headline(data),
+        "",
+        "WHAT HAPPENED",
+    ]
+    out += [f"  {name:32} {seen}" for name, seen in stages(data)]
+    scans = data["scans"]
+    if scans:
+        counts = ", ".join(f"{n} {s}" for s, n in scans["counts"].items()) or "none"
+        out += ["", "WHAT THE SCANS FOUND", f"  {counts}"]
+        for x in scans["findings"]:
+            if x["decision"] == "noted":
+                continue
+            out.append(f"  [{x['decision']}] {x['severity']}: {x['title']}")
+            out.append(f"      {x['id']} in {x['where']}, found by {x['scanner']}")
+            if x.get("why"):
+                out.append(f"      {x['why']}")
+        noted = scans["total"] - sum(
+            x["decision"] != "noted" for x in scans["findings"]
+        )
+        out.append(f"  {noted} more are recorded and do not stop a release.")
+    for title, key in [
+        ("CHECKS ON THE TRIAL COPY", "canary"),
+        ("CHECKS AFTER THE FULL RELEASE", "after"),
+        ("CHECKS AFTER PULLING BACK", "rollback"),
+    ]:
+        if data[key]:
+            out += ["", title]
+            out += [
+                f"  {'ok    ' if c['ok'] else 'FAILED'} {c['name']}: {c['seen']}"
+                for c in data[key]
+            ]
+    steps = next_steps(data)
+    out += ["", "WHO ACTS NEXT"]
+    out += [f"  {who}: {what}" for who, what in steps] or ["  Nobody. No open action."]
+    out += ["", "PROOF", f"  Run:   {data['run']}", f"  Image: {data['image'] or '-'}"]
+    return "\n".join(out + ["=" * WIDTH])
+
+
+if __name__ == "__main__":
+    release = collect()
+    print(text(release))
+    print("REPORT_DATA_START" + json.dumps(release) + "REPORT_DATA_END")

@@ -1,0 +1,56 @@
+name: Run releases
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: Releases in order, separated by spaces
+        default: 1.1.0 1.1.1 1.2.0
+        required: true
+      approval:
+        description: Who approves
+        type: choice
+        options: [practice, person]
+        default: practice
+      cluster:
+        description: Start a cluster to deploy to
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency: releases
+jobs:
+  releases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      HARNESS_API_KEY: ${{ secrets.HARNESS_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Save the pipeline to Harness
+        run: python tools/setup.py
+      - name: Start a Kubernetes cluster
+        if: inputs.cluster
+        uses: helm/kind-action@v1
+      - name: Connect the cluster to Harness
+        if: inputs.cluster
+        run: bash tools/cluster.sh
+      - name: Send the releases through
+        run: python tools/run.py $APPROVAL $VERSIONS
+        env:
+          VERSIONS: ${{ inputs.versions }}
+          APPROVAL: ${{ inputs.approval }}
+      - name: Show the cluster if something went wrong
+        if: failure() && inputs.cluster
+        run: |
+          kubectl get pods -A
+          kubectl -n bank get events --sort-by=.lastTimestamp | tail -30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runs
+          path: runs

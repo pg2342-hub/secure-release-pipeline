@@ -1,0 +1,369 @@
+pipeline:
+  name: Secure release
+  identifier: secure_release
+  orgIdentifier: ORG
+  projectIdentifier: PROJECT
+  tags: {}
+  variables:
+    - name: version
+      type: String
+      description: The release to ship, for example 1.1.1
+      required: true
+      value: <+input>
+    - name: approval
+      type: String
+      description: person asks someone to approve, practice skips that step
+      required: true
+      value: <+input>
+  stages:
+    - stage:
+        name: Build and scan
+        identifier: build
+        type: CI
+        spec:
+          cloneCodebase: false
+          platform: {os: Linux, arch: Amd64}
+          runtime: {type: Cloud, spec: {}}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Get the code
+                  identifier: get_code
+                  spec:
+                    shell: Bash
+                    command: |
+                      set -e
+                      REPO=https://github.com/pg2342-hub/secure-release-pipeline.git
+                      # The pipeline's own rules come from main, so a release branch cannot change them.
+                      git clone -q --depth 1 --branch main "$REPO" rules
+                      git clone -q --branch "release/<+pipeline.variables.version>" "$REPO" app
+                      git -C app log --oneline -1
+                      mkdir -p out
+              - step:
+                  type: Run
+                  name: Test
+                  identifier: test
+                  spec:
+                    shell: Bash
+                    command: |
+                      set -e
+                      docker run --rm -v "$PWD/app/service:/app" -v "$PWD/out:/out" -w /app python:3.12-slim sh -c \
+                        "pip install -q --root-user-action=ignore -r requirements-dev.txt && ruff check . && ruff format --check . && pytest -q -p no:cacheprovider --junitxml=/out/tests.xml"
+                      export TESTS=$(grep -o 'tests="[0-9]*"' out/tests.xml | head -1 | tr -dc 0-9)
+                    outputVariables:
+                      - name: TESTS
+                    reports:
+                      type: JUnit
+                      spec:
+                        paths: [out/tests.xml]
+              - step:
+                  type: Run
+                  name: Build the image
+                  identifier: build_image
+                  spec:
+                    shell: Bash
+                    command: |
+                      set -e
+                      docker build -q --pull --build-arg VERSION="<+pipeline.variables.version>" -t payments:candidate app/service
+                      docker run --rm payments:candidate pip freeze > out/installed.txt
+                      cat out/installed.txt
+              - parallel:
+                  - step:
+                      type: Run
+                      name: Gitleaks for secrets
+                      identifier: gitleaks
+                      spec:
+                        shell: Bash
+                        command: |
+                          set -e
+                          for format in json sarif; do
+                            docker run --rm -v "$PWD:/work" zricethezav/gitleaks:v8.30.0 git /work/app --no-banner \
+                              --exit-code 0 --redact --report-format $format --report-path /work/out/gitleaks.$format
+                          done
+                  - step:
+                      type: Run
+                      name: Semgrep for code
+                      identifier: semgrep
+                      spec:
+                        shell: Bash
+                        command: |
+                          set -e
+                          docker run --rm -v "$PWD:/work" -w /work/app semgrep/semgrep:latest semgrep scan --metrics=off \
+                            --config p/python --config p/security-audit --config p/sql-injection --config p/dockerfile --config p/kubernetes \
+                            --json-output=/work/out/semgrep.json --sarif-output=/work/out/semgrep.sarif service k8s
+                  - step:
+                      type: Run
+                      name: OSV for dependencies
+                      identifier: osv
+                      spec:
+                        shell: Bash
+                        command: |
+                          for format in json sarif; do
+                            docker run --rm -v "$PWD/out:/work" ghcr.io/google/osv-scanner:latest scan source \
+                              -L requirements.txt:/work/installed.txt --format $format --output /work/osv.$format
+                            code=$?
+                            # 1 means it found something, which the release gate judges later.
+                            [ $code -le 1 ] || exit $code
+                          done
+                  - step:
+                      type: Run
+                      name: Trivy for the image
+                      identifier: trivy
+                      spec:
+                        shell: Bash
+                        command: |
+                          set -e
+                          trivy() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/out:/work" aquasec/trivy:latest "$@"; }
+                          trivy image --quiet --scanners vuln --format json --output /work/trivy.json payments:candidate
+                          trivy convert --format sarif --output /work/trivy.sarif /work/trivy.json
+              - step:
+                  type: Run
+                  name: Merge the findings
+                  identifier: findings
+                  spec:
+                    shell: Bash
+                    command: |
+                      set -e
+                      sudo chmod -R a+rw out
+                      python3 -c "import yaml" 2>/dev/null || pip3 install -q pyyaml
+                      python3 rules/tools/findings.py out out/findings.json
+                      export FINDINGS=$(cat out/findings.json)
+                      export BLOCKING=$(python3 -c "import json; print(json.load(open('out/findings.json'))['blocking'])")
+                    outputVariables:
+                      - name: FINDINGS
+                      - name: BLOCKING
+STO_STEPS
+              - step:
+                  type: Run
+                  name: Release gate
+                  identifier: release_gate
+                  spec:
+                    shell: Bash
+                    command: |
+                      echo "<+execution.steps.findings.output.outputVariables.BLOCKING> findings stop this release"
+                      [ "<+execution.steps.findings.output.outputVariables.BLOCKING>" = 0 ]
+              - step:
+                  type: Run
+                  name: Push the scanned image
+                  identifier: push_image
+                  spec:
+                    shell: Bash
+                    command: |
+                      set -e
+                      # A temporary public registry that deletes the image after a day.
+                      NAME="ttl.sh/payments-$(cat /proc/sys/kernel/random/uuid):1d"
+                      docker tag payments:candidate "$NAME"
+                      docker push -q "$NAME"
+                      export IMAGE=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$NAME" | grep ^ttl.sh | head -1)
+                      echo "$IMAGE"
+                      [ -n "$IMAGE" ]
+                    outputVariables:
+                      - name: IMAGE
+    - stage:
+        name: Deploy and verify
+        identifier: deploy
+        type: Deployment
+        spec:
+          deploymentType: Kubernetes
+          service:
+            serviceRef: payments
+          environment:
+            environmentRef: bank_test
+            deployToAll: false
+            infrastructureDefinitions:
+              - identifier: temporary_cluster
+          execution:
+            steps:
+              - step:
+                  type: HarnessApproval
+                  name: A person approves
+                  identifier: approve
+                  timeout: 1h
+                  when:
+                    stageStatus: Success
+                    condition: <+pipeline.variables.approval> == "person"
+                  spec:
+                    approvalMessage: |-
+                      Release <+pipeline.variables.version> of the payments service passed <+pipeline.stages.build.spec.execution.steps.test.output.outputVariables.TESTS> tests, and no scan finding stops it.
+                      Approving sends one trial copy live, checks it, then releases to everyone.
+                    includePipelineExecutionHistory: true
+                    approvers:
+                      userGroups: [account._account_all_users]
+                      minimumCount: 1
+                      disallowPipelineExecutor: false
+                    approverInputs: []
+              - step:
+                  type: ShellScript
+                  name: Note the live version
+                  identifier: before
+                  timeout: 2m
+                  spec:
+                    shell: Bash
+                    onDelegate: true
+                    source:
+                      type: Inline
+                      spec:
+                        script: |
+                          PREVIOUS=$(curl -s -m 5 http://payments.bank.svc.cluster.local/version | sed 's/.*"version":"\([^"]*\)".*/\1/')
+                          echo "Live now: ${PREVIOUS:-nothing}"
+                    outputVariables:
+                      - {name: PREVIOUS, type: String, value: PREVIOUS}
+              - step:
+                  type: K8sCanaryDeploy
+                  name: Send one trial copy live
+                  identifier: canary
+                  timeout: 5m
+                  spec:
+                    skipDryRun: false
+                    instanceSelection:
+                      type: Count
+                      spec: {count: 1}
+              - step:
+                  type: ShellScript
+                  name: Check the trial copy
+                  identifier: check_canary
+                  timeout: 10m
+                  spec:
+                    shell: Bash
+                    onDelegate: true
+                    source:
+                      type: Inline
+                      spec:
+                        script: |
+                          TARGET=payments-trial
+                          LABEL=app=payments,harness.io/track=canary
+VERIFY_SCRIPT
+                    outputVariables:
+                      - {name: RESULTS, type: String, value: RESULTS}
+                      - {name: PASSED, type: String, value: PASSED}
+              - step:
+                  type: ShellScript
+                  name: Go on only if the trial passed
+                  identifier: canary_gate
+                  timeout: 1m
+                  spec:
+                    shell: Bash
+                    onDelegate: true
+                    source:
+                      type: Inline
+                      spec:
+                        script: '[ "<+execution.steps.check_canary.output.outputVariables.PASSED>" = yes ]'
+              - step:
+                  type: K8sCanaryDelete
+                  name: Remove the trial copy
+                  identifier: canary_delete
+                  timeout: 5m
+                  spec: {skipDryRun: false}
+              - step:
+                  type: K8sRollingDeploy
+                  name: Release to everyone
+                  identifier: rolling
+                  timeout: 5m
+                  spec: {skipDryRun: false, pruningEnabled: false}
+              - step:
+                  type: ShellScript
+                  name: Check the full release
+                  identifier: check_release
+                  timeout: 10m
+                  spec:
+                    shell: Bash
+                    onDelegate: true
+                    source:
+                      type: Inline
+                      spec:
+                        script: |
+                          TARGET=payments
+                          LABEL=app=payments
+VERIFY_SCRIPT
+                    outputVariables:
+                      - {name: RESULTS, type: String, value: RESULTS}
+                      - {name: PASSED, type: String, value: PASSED}
+              - step:
+                  type: ShellScript
+                  name: Finish only if the release passed
+                  identifier: release_check_gate
+                  timeout: 1m
+                  spec:
+                    shell: Bash
+                    onDelegate: true
+                    source:
+                      type: Inline
+                      spec:
+                        script: '[ "<+execution.steps.check_release.output.outputVariables.PASSED>" = yes ]'
+            rollbackSteps:
+              - step:
+                  type: K8sCanaryDelete
+                  name: Take the trial copy down
+                  identifier: rollback_canary
+                  timeout: 5m
+                  spec: {skipDryRun: false}
+              - step:
+                  type: K8sRollingRollback
+                  name: Return to the previous version
+                  identifier: rollback_rolling
+                  timeout: 5m
+                  spec: {pruningEnabled: false}
+              - step:
+                  type: ShellScript
+                  name: Check customers are back on the old version
+                  identifier: check_rollback
+                  timeout: 5m
+                  spec:
+                    shell: Bash
+                    onDelegate: true
+                    source:
+                      type: Inline
+                      spec:
+                        script: |
+                          WANT="<+execution.steps.before.output.outputVariables.PREVIOUS>"
+                          good=0; versions=""
+                          for i in $(seq 40); do
+                            v=$(curl -s -m 5 http://payments.bank.svc.cluster.local/version | sed 's/.*"version":"\([^"]*\)".*/\1/')
+                            [ "$v" = "$WANT" ] && good=$((good + 1)) || versions="$versions $v"
+                          done
+                          [ $good = 40 ] && state=ok || state=failed
+                          RESULTS="Every answer comes from $WANT|$state|$good of 40;"
+                          echo "$RESULTS $versions"
+                    outputVariables:
+                      - {name: RESULTS, type: String, value: RESULTS}
+        failureStrategies:
+          - onFailure:
+              errors: [AllErrors]
+              action:
+                type: StageRollback
+    - stage:
+        name: Customer report
+        identifier: report
+        type: CI
+        when:
+          pipelineStatus: All
+        spec:
+          cloneCodebase: false
+          platform: {os: Linux, arch: Amd64}
+          runtime: {type: Cloud, spec: {}}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Print the report
+                  identifier: print_report
+                  spec:
+                    shell: Bash
+                    command: |
+                      set -e
+                      git clone -q --depth 1 --branch main https://github.com/pg2342-hub/secure-release-pipeline.git rules
+                      python3 rules/tools/report.py
+                    envVariables:
+                      VERSION: <+pipeline.variables.version>
+                      RUN_URL: <+pipeline.executionUrl>
+                      STARTED: <+pipeline.startTs>
+                      TESTS: <+pipeline.stages.build.spec.execution.steps.test.output.outputVariables.TESTS>
+                      FINDINGS: <+pipeline.stages.build.spec.execution.steps.findings.output.outputVariables.FINDINGS>
+                      IMAGE: <+pipeline.stages.build.spec.execution.steps.push_image.output.outputVariables.IMAGE>
+                      APPROVED_BY: <+pipeline.stages.deploy.spec.execution.steps.approve.output.approvalActivities[0].user.name>
+                      APPROVAL_NOTE: <+pipeline.stages.deploy.spec.execution.steps.approve.output.approvalActivities[0].comments>
+                      PREVIOUS: <+pipeline.stages.deploy.spec.execution.steps.before.output.outputVariables.PREVIOUS>
+                      CANARY: <+pipeline.stages.deploy.spec.execution.steps.check_canary.output.outputVariables.RESULTS>
+                      AFTER: <+pipeline.stages.deploy.spec.execution.steps.check_release.output.outputVariables.RESULTS>
+                      ROLLBACK: <+pipeline.stages.deploy.spec.execution.rollbackSteps.check_rollback.output.outputVariables.RESULTS>
