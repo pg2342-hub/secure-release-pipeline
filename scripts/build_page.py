@@ -94,11 +94,12 @@ def found(data):
         "<div class='scroll'><table class='t'><thead><tr><th>Finding</th><th>Where</th>"
         f"<th>Severity</th><th>What to do</th></tr></thead><tbody>{rows}</tbody></table></div>"
         if rows
-        else "<p>Nothing that stops a release.</p>"
+        else ""
     )
     rest = scans["total"] - len(items)
+    others = f"The other {rest} are" if items else "All of them are"
     return (
-        f"<h3>What the scans found</h3><p>{counts(scans)}. {rest} are recorded and "
+        f"<h3>What the scans found</h3><p>{counts(scans)}. {others} recorded and "
         f"do not stop a release.</p>{table}"
     )
 
