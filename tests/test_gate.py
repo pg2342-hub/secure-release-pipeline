@@ -79,7 +79,15 @@ def test_a_missing_scan_file_never_passes(tmp_path):
 
 
 def facts(monkeypatch, **values):
-    for name in "TESTS FINDINGS CANARY AFTER ROLLBACK PREVIOUS IMAGE".split():
+    for name in [
+        "TESTS",
+        "FINDINGS",
+        "CANARY",
+        "AFTER",
+        "ROLLBACK",
+        "PREVIOUS",
+        "IMAGE",
+    ]:
         monkeypatch.setenv(name, "<+never.ran>")
     monkeypatch.setenv("VERSION", "2.0")
     monkeypatch.setenv("TESTS", "10")
