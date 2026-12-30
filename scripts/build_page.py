@@ -37,16 +37,23 @@ def reached(data):
     """State of each of the six steps: ok, stop or not reached."""
     if data["outcome"] == "blocked":
         return ["ok", "ok", "stop", "", "", ""]
+    approval = "ok" if data["approval_action"] == "APPROVE" else "skip"
+    before = ["ok", "ok", "ok", approval]
     if data["outcome"] == "pulled back":
-        trial_ok = all(c["ok"] for c in data["canary"])
-        return ["ok"] * 4 + (["ok", "stop"] if trial_ok else ["stop", ""])
-    return ["ok"] * 6
+        trial_ok = data["canary"] and all(c["ok"] for c in data["canary"])
+        return before + (["ok", "stop"] if trial_ok else ["stop", ""])
+    return [*before, "ok", "ok"]
 
 
 def track(data):
     cells = []
     for name, state in zip(STEPS, reached(data), strict=True):
-        word = {"ok": "passed", "stop": "stopped here", "": "not reached"}[state]
+        word = {
+            "ok": "passed",
+            "skip": "skipped",
+            "stop": "stopped here",
+            "": "not reached",
+        }[state]
         cells.append(
             f'<li class="{state or "off"}"><i></i><span>{name}</span><em>{word}</em></li>'
         )

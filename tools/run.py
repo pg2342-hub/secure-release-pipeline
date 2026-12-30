@@ -102,6 +102,9 @@ def report(harness, data):
 
 
 def main(approval, versions):
+    if approval not in ("person", "practice"):
+        raise SystemExit("The approval is either person or practice")
+    missing = []
     harness = Harness()
     out = pathlib.Path("runs")
     out.mkdir(exist_ok=True)
@@ -111,7 +114,9 @@ def main(approval, versions):
         data = follow(harness, run_id)
         text, facts = report(harness, data)
         print(text, flush=True)
-        if facts:
+        if not facts:
+            missing.append(version)
+        else:
             facts["run_id"] = run_id
             facts["seconds"] = round(
                 (
@@ -123,6 +128,10 @@ def main(approval, versions):
             # The report's own link carries the account id, so the file leaves it out.
             facts["run"] = facts["run"].replace(harness.account, "<account>")
             (out / f"{version}.json").write_text(json.dumps(facts, indent=1) + "\n")
+            print("FACTS " + json.dumps(facts), flush=True)
+    (out / "order.json").write_text(json.dumps(versions) + "\n")
+    if missing:
+        raise SystemExit(f"No report came back for {', '.join(missing)}")
 
 
 if __name__ == "__main__":

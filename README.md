@@ -25,10 +25,10 @@ What I did not plan:
 3. **Gate.** `tools/findings.py` merges the results, so a flaw two scanners saw counts once, and applies [`security/policy.yml`](security/policy.yml). A secret or a high or critical flaw stops the release. A flaw in the base image stops it only when a fix exists. A person can accept a risk with a reason and an end date, and it blocks again after that date. A scan that did not finish never counts as a pass.
 4. **Approve.** A named person approves in Harness.
 5. **One trial copy.** Harness puts one copy of the new version next to the old ones. [`tools/verify.sh`](tools/verify.sh) checks that it answers, is the right version, is the same image that was scanned, refuses a caller without a token, sends and finds 100 payments, and answers 95% of calls within 300 ms.
-6. **Release or go back.** If the checks pass, the rest follow and the same checks run again. If one fails, Harness restores the old version and the pipeline asks the service 40 times which version it is.
+6. **Release or go back.** If the checks pass, the rest follow and the same checks run again. If one fails, Harness takes the new version down, puts the old one back where it was replaced, and the pipeline asks the service 40 times which version it is.
 7. **Report.** [`tools/report.py`](tools/report.py) prints what happened, what was found, and who acts next. It runs after a failure too.
 
-The rules come from `main` and the service from its own release branch, so a release cannot change the rules it is judged by.
+The rules come from `main` and the service from its own release branch, and any list of findings to skip that a release brings along is ignored, so a release cannot change the rules it is judged by. The Kubernetes file comes from the exact commit that was scanned.
 
 ## Run it
 
@@ -40,6 +40,7 @@ python -m pytest tests     # the gate and report rules
 
 ## What a real customer would need changed
 
+- Anyone in the Harness account can approve, including the person who started the run. A bank would name the approvers and keep the two apart.
 - The image goes to a public registry that deletes it after a day. A bank would use its own private one.
 - The cluster is new for each run and each copy of the service keeps its own small database.
 - The checks take a minute or two. A real rollout would watch live traffic for longer.

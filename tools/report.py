@@ -35,8 +35,10 @@ def collect():
         "tests": value("TESTS"),
         "scans": json.loads(scans) if scans.startswith("{") else None,
         "image": value("IMAGE").split("@")[-1],
-        "practice": value("APPROVAL") == "practice",
+        "approval": value("APPROVAL"),
+        "approval_action": value("APPROVAL_ACTION").upper(),
         "approved_by": value("APPROVED_BY"),
+        "commit": value("COMMIT"),
         "approval_note": value("APPROVAL_NOTE"),
         "canary": checks("CANARY"),
         "after": checks("AFTER"),
@@ -56,7 +58,7 @@ def outcome(data):
         return "released"
     if data["rollback"] and all(c["ok"] for c in data["rollback"]):
         return "pulled back"
-    if data["canary"] or data["after"]:
+    if data["canary"] or data["after"] or data["rollback"]:
         return "needs attention"
     return "not deployed"
 
@@ -117,12 +119,26 @@ def next_steps(data):
         )
     if data["outcome"] == "blocked":
         steps.append(("Payments team", "Send the fixed version through again"))
-    if data["outcome"] == "pulled back":
+    if data["outcome"] == "pulled back" and failed:
         steps.append(("Payments team", f"Find why this failed: {', '.join(failed)}"))
         steps.append(("Payments team", "Add a test that would have caught it earlier"))
-    if data["outcome"] == "needs attention":
+    if data["rollback"] and not failed:
+        steps.append(("Payments team", "Find why the trial copy did not start"))
+    if data["outcome"] == "needs attention" and failed:
         steps.append(("On-call engineer", f"Look at: {', '.join(failed)}"))
     return steps
+
+
+def approval_line(data):
+    """Say someone approved only when Harness recorded that they did."""
+    if data["approval"] == "practice" and data["canary"]:
+        return "Skipped in this practice run"
+    if data["approval_action"] == "APPROVE" and data["approved_by"]:
+        return f"Approved by {data['approved_by']}"
+    if data["approval_action"] == "REJECT":
+        return f"Rejected by {data['approved_by']}"
+    passed_gate = data["scans"] and not data["scans"]["blocking"]
+    return "No approval recorded" if passed_gate else "Not reached"
 
 
 def stages(data):
@@ -138,12 +154,7 @@ def stages(data):
     if scans:
         n = scans["blocking"]
         gate = f"Stopped by {n} finding{'s' * (n != 1)}" if n else "Passed"
-    approval = "Not reached"
-    if data["approved_by"]:
-        approval = f"Approved by {data['approved_by']}"
-    elif data["canary"]:
-        skipped = data["practice"]
-        approval = "Skipped in this practice run" if skipped else "Approved in Harness"
+    approval = approval_line(data)
     rows = [
         ("Tests", f"{data['tests']} passed" if data["tests"] else "Not finished"),
         ("Scans", f"{scans['total']} findings" if scans else "Not finished"),
@@ -196,7 +207,13 @@ def text(data):
     steps = next_steps(data)
     out += ["", "WHO ACTS NEXT"]
     out += [f"  {who}: {what}" for who, what in steps] or ["  Nobody. No open action."]
-    out += ["", "PROOF", f"  Run:   {data['run']}", f"  Image: {data['image'] or '-'}"]
+    out += [
+        "",
+        "PROOF",
+        f"  Run:   {data['run']}",
+        f"  Code:  {data['commit'] or '-'}",
+        f"  Image: {data['image'] or '-'}",
+    ]
     return "\n".join(out + ["=" * WIDTH])
 
 

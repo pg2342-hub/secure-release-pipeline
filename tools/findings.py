@@ -6,6 +6,7 @@ python tools/findings.py <folder with the scan files> <output file>
 import datetime
 import json
 import pathlib
+import re
 import sys
 
 import yaml
@@ -46,6 +47,9 @@ def gitleaks(data):
 
 
 def semgrep(data):
+    broken = [e for e in data.get("errors") or [] if e.get("level") == "error"]
+    if broken:
+        raise SystemExit(f"Semgrep could not check {len(broken)} files or rules")
     found = []
     for x in data["results"]:
         found.append(
@@ -70,6 +74,10 @@ def score_name(score):
     return next((name for low, name in limits if value >= low), "unknown")
 
 
+def version_key(text):
+    return [int(n) for n in re.findall(r"\d+", text)]
+
+
 def fixed_versions(vuln, package):
     return sorted(
         {
@@ -80,7 +88,8 @@ def fixed_versions(vuln, package):
             if span.get("type") == "ECOSYSTEM"
             for event in span.get("events", [])
             if "fixed" in event
-        }
+        },
+        key=version_key,
     )
 
 
@@ -97,7 +106,11 @@ def osv(data):
                 titles = [v["summary"] for v in known if v.get("summary")]
                 # One advisory without a fix means updating does not clear the group.
                 each = [fixed_versions(v, item["package"]["name"]) for v in known]
-                fixes = max(each) if each and all(each) else []
+                fixes = (
+                    max(each, key=lambda x: version_key(x[-1]))
+                    if each and all(each)
+                    else []
+                )
                 found.append(
                     {
                         "kind": "dependencies",

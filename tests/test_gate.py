@@ -141,3 +141,42 @@ def test_one_base_image_flaw_in_two_packages_counts_once():
     packages = [flaw | {"PkgName": "mount"}, flaw | {"PkgName": "login"}]
     found = findings.trivy({"Results": [{"Vulnerabilities": packages}]})
     assert len(findings.merge(found)) == 1
+
+
+def test_an_unrated_flaw_in_our_own_package_blocks():
+    policy = findings.yaml.safe_load(
+        (findings.ROOT / "security/policy.yml").read_text()
+    )
+    assert decision(finding(severity="unknown"), policy) == "blocks"
+
+
+def test_newest_fix_is_picked_by_number():
+    spans = [{"type": "ECOSYSTEM", "events": [{"fixed": "1.9.0"}, {"fixed": "1.10.0"}]}]
+    vuln = {"affected": [{"package": {"name": "Lib"}, "ranges": spans}]}
+    assert findings.fixed_versions(vuln, "lib")[-1] == "1.10.0"
+
+
+def test_semgrep_errors_stop_the_run():
+    with pytest.raises(SystemExit):
+        findings.semgrep({"results": [], "errors": [{"level": "error"}]})
+
+
+@pytest.mark.parametrize(
+    "action, who, expected",
+    [
+        ("APPROVE", "Pat", "Approved by Pat"),
+        ("REJECT", "Pat", "Rejected by Pat"),
+        ("<+x>", "Pat", "No approval recorded"),
+        ("APPROVE", "", "No approval recorded"),
+    ],
+)
+def test_approval_is_only_claimed_when_recorded(monkeypatch, action, who, expected):
+    values = {"APPROVAL": "person", "APPROVAL_ACTION": action, "APPROVED_BY": who}
+    assert report.approval_line(facts(monkeypatch, **values)) == expected
+
+
+def test_first_release_that_fails_has_nothing_to_return_to(monkeypatch):
+    none = "There is an earlier version to return to|failed|this was the first release;"
+    bad = "Service answers|failed|HTTP 500;"
+    data = facts(monkeypatch, CANARY=bad, ROLLBACK=none)
+    assert data["outcome"] == "needs attention"

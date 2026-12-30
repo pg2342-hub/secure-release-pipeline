@@ -14,7 +14,7 @@ pipeline:
       type: String
       description: person asks someone to approve, practice skips that step
       required: true
-      value: <+input>
+      value: <+input>.allowedValues(person,practice)
   stages:
     - stage:
         name: Build and scan
@@ -39,7 +39,12 @@ pipeline:
                       git clone -q --depth 1 --branch main "$REPO" rules
                       git clone -q --branch "release/<+pipeline.variables.version>" "$REPO" app
                       git -C app log --oneline -1
+                      # A release must not bring its own list of findings to skip.
+                      rm -f app/.gitleaksignore app/.gitleaks.toml app/.semgrepignore
+                      export COMMIT=$(git -C app rev-parse HEAD)
                       mkdir -p out
+                    outputVariables:
+                      - name: COMMIT
               - step:
                   type: Run
                   name: Test
@@ -79,6 +84,7 @@ pipeline:
                           set -e
                           for format in json sarif; do
                             docker run --quiet --rm -v "$PWD:/work" zricethezav/gitleaks:v8.30.0 git /work/app --no-banner \
+                              --config /work/rules/security/gitleaks.toml --ignore-gitleaks-allow \
                               --exit-code 0 --redact --report-format $format --report-path /work/out/gitleaks.$format
                           done
                   - step:
@@ -89,7 +95,7 @@ pipeline:
                         shell: Bash
                         command: |
                           set -e
-                          docker run --quiet --rm -v "$PWD:/work" -w /work/app semgrep/semgrep:latest semgrep scan --metrics=off \
+                          docker run --quiet --rm -v "$PWD:/work" -w /work/app semgrep/semgrep:latest semgrep scan --metrics=off --disable-nosem \
                             --config /work/rules/security/semgrep.yml \
                             --config p/python --config p/security-audit --config p/sql-injection --config p/dockerfile --config p/kubernetes \
                             --json-output=/work/out/semgrep.json --sarif-output=/work/out/semgrep.sarif service k8s
@@ -180,7 +186,7 @@ STO_STEPS
                   type: HarnessApproval
                   name: A person approves
                   identifier: approve
-                  timeout: 4h
+                  timeout: 2h
                   when:
                     stageStatus: Success
                     condition: <+pipeline.variables.approval> == "person"
@@ -318,6 +324,11 @@ VERIFY_SCRIPT
                       spec:
                         script: |
                           WANT="<+execution.steps.before.output.outputVariables.PREVIOUS>"
+                          if [ -z "$WANT" ] || [ "$WANT" = null ]; then
+                            RESULTS="There is an earlier version to return to|failed|this was the first release;"
+                            echo "$RESULTS"
+                            exit 0
+                          fi
                           good=0; versions=""
                           for i in $(seq 40); do
                             v=$(curl -s -m 5 http://payments.bank.svc.cluster.local/version | sed 's/.*"version":"\([^"]*\)".*/\1/')
@@ -363,6 +374,8 @@ VERIFY_SCRIPT
                       FINDINGS: <+pipeline.stages.build.spec.execution.steps.findings.output.outputVariables.FINDINGS>
                       IMAGE: <+pipeline.stages.build.spec.execution.steps.push_image.output.outputVariables.IMAGE>
                       APPROVAL: <+pipeline.variables.approval>
+                      COMMIT: <+pipeline.stages.build.spec.execution.steps.get_code.output.outputVariables.COMMIT>
+                      APPROVAL_ACTION: <+pipeline.stages.deploy.spec.execution.steps.approve.output.approvalActivities[0].action>
                       APPROVED_BY: <+pipeline.stages.deploy.spec.execution.steps.approve.output.approvalActivities[0].user.name>
                       APPROVAL_NOTE: <+pipeline.stages.deploy.spec.execution.steps.approve.output.approvalActivities[0].comments>
                       PREVIOUS: <+pipeline.stages.deploy.spec.execution.steps.before.output.outputVariables.PREVIOUS>

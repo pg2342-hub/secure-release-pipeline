@@ -2,7 +2,8 @@
 block:
   secrets: any # one committed secret is enough
   code: [high, critical]
-  dependencies: [high, critical]
+  # An unrated flaw blocks too: reports of malicious packages often have no score.
+  dependencies: [high, critical, unknown]
   # Packages from the base image block only when a fix exists to install.
   image: [high, critical]
 

@@ -29,8 +29,9 @@ service:
                 type: Github
                 spec:
                   connectorRef: public_repo
-                  gitFetchType: Branch
-                  branch: release/<+pipeline.variables.version>
+                  # The commit that was scanned, even if the branch moved while someone approved.
+                  gitFetchType: Commit
+                  commitId: <+pipeline.stages.build.spec.execution.steps.get_code.output.outputVariables.COMMIT>
                   paths: [k8s/payments.yaml]
               valuesPaths: [k8s/values.yaml]
               skipResourceVersioning: false

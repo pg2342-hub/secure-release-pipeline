@@ -4,6 +4,8 @@ import json
 import os
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
 
 BASE = "https://app.harness.io"
 
@@ -16,6 +18,10 @@ class Harness:
     def __init__(self, key=None):
         self.key = (key or os.environ["HARNESS_API_KEY"]).strip()
         self.account = self.key.split(".")[1]
+        # A run can wait hours for a person, so one dropped reading must not end it.
+        self.http = requests.Session()
+        again = Retry(total=6, backoff_factor=2, status_forcelist=[429, 500, 502, 503])
+        self.http.mount("https://", HTTPAdapter(max_retries=again))
         self.scope = {"accountIdentifier": self.account}
         project = self.call("GET", "/ng/api/projects")["content"][0]["project"]
         self.scope |= {
@@ -32,7 +38,7 @@ class Harness:
         missing_ok=False,
         content_type="application/yaml",
     ):
-        reply = requests.request(
+        reply = self.http.request(
             method,
             BASE + path,
             params=self.scope | (params or {}),
@@ -87,7 +93,7 @@ class Harness:
         )
 
     def log(self, key):
-        reply = requests.get(
+        reply = self.http.get(
             BASE + "/gateway/log-service/blob",
             params={"accountID": self.account, "key": key},
             headers={"x-api-key": self.key},

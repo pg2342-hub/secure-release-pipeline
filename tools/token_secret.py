@@ -7,7 +7,7 @@ import time
 import jwt
 
 key = secrets.token_hex(32)
-claims = {"sub": "release-check", "exp": int(time.time()) + 6 * 3600}
+claims = {"sub": "release-check", "exp": int(time.time()) + 8 * 3600}
 print(
     json.dumps(
         {
