@@ -1,4 +1,4 @@
-"""Show the steps of the newest run, without waiting for it: python tools/show.py [log]"""
+"""Show the steps of the newest run, without waiting for it: python tools/show.py [run id] [log]"""
 
 import sys
 
@@ -16,7 +16,8 @@ newest = harness.call(
 )["content"]
 for run in newest:
     print(run["planExecutionId"], run["status"])
-for node in nodes(harness.execution(newest[0]["planExecutionId"])):
+ids = [x for x in sys.argv[1:] if x != "log"] or [newest[0]["planExecutionId"]]
+for node in nodes(harness.execution(ids[0])):
     if node["stepType"] in SHOW:
         print(f"  {node['status']:16} {node['name']}")
         failed = node["status"] in ("Failed", "Errored", "IgnoreFailed")
@@ -24,4 +25,4 @@ for node in nodes(harness.execution(newest[0]["planExecutionId"])):
             message = (node.get("failureInfo") or {}).get("message") or ""
             print("    " + message.replace(harness.account, "<account>")[:500])
             for key in filter(None, keys(node)):
-                print(harness.log(key)[-1500:])
+                print(harness.log(key)[-3500:])
