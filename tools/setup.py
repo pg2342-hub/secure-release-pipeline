@@ -1,5 +1,6 @@
 """Save the pipeline and what it needs to Harness: python tools/setup.py [--print]"""
 
+import os
 import pathlib
 import sys
 
@@ -64,7 +65,9 @@ def pipeline_text(org, project):
 
 
 def save_all(harness):
-    setup = yaml.safe_load((HARNESS / "setup.yml").read_text())
+    # Each run's cluster gets its own name, because Harness keeps the old ones for a while.
+    text = (HARNESS / "setup.yml").read_text()
+    setup = yaml.safe_load(text.replace("DELEGATE", os.environ["DELEGATE"]))
     org = harness.scope["orgIdentifier"]
     project = harness.scope["projectIdentifier"]
     ids = {"orgIdentifier": org, "projectIdentifier": project}

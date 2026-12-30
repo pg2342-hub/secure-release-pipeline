@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 240
     env:
       HARNESS_API_KEY: ${{ secrets.HARNESS_API_KEY }}
+      DELEGATE: release-cluster-${{ github.run_number }}
       PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4

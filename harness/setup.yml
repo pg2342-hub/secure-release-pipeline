@@ -13,7 +13,7 @@ connectors:
     type: K8sCluster
     spec:
       credential: {type: InheritFromDelegate}
-      delegateSelectors: [release-cluster]
+      delegateSelectors: [DELEGATE]
 service:
   name: payments
   identifier: payments

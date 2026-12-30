@@ -1,6 +1,7 @@
 """Print the Kubernetes manifest for a Harness delegate. It holds a token: never log it."""
 
 import json
+import os
 
 import requests
 
@@ -13,7 +14,7 @@ reply = requests.post(
     headers={"x-api-key": harness.key, "Content-Type": "application/json"},
     data=json.dumps(
         {
-            "name": "release-cluster",
+            "name": os.environ["DELEGATE"],
             "description": "Temporary cluster for the example release",
             "clusterPermissionType": "CLUSTER_ADMIN",
         }
@@ -21,5 +22,6 @@ reply = requests.post(
     timeout=60,
 )
 if not reply.ok:
-    raise SystemExit(f"The delegate download was refused: {reply.status_code}")
+    reason = reply.json().get("message", "").replace(harness.account, "<account>")
+    raise SystemExit(f"Harness refused the delegate: {reply.status_code} {reason}")
 print(reply.text)
