@@ -58,6 +58,8 @@ def send(
         raise HTTPException(422, "the two accounts are the same")
     if body.amount_cents > MAX_PAYMENT_CENTS:
         raise HTTPException(422, "over the limit for one payment")
+    if store.sent_total(who) + body.amount_cents > int(os.environ["TOTAL_LIMIT_CENTS"]):
+        raise HTTPException(422, "over the total limit for this customer")
     return store.add(
         body.model_dump()
         | {"id": str(uuid.uuid4()), "customer": who, "request_key": idempotency_key}

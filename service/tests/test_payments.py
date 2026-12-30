@@ -78,3 +78,8 @@ def test_search_treats_code_as_text():
     send(name="dee", reference="private")
     trick = {"reference": "' OR 1=1 --"}
     assert client.get("/payments", params=trick, headers=login("eve")).json() == []
+
+
+def test_refuses_a_payment_over_the_total_limit():
+    assert send(name="flo", amount_cents=4_000_000).status_code == 201
+    assert send(name="flo", amount_cents=2_000_001).status_code == 422

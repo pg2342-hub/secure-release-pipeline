@@ -36,6 +36,15 @@ class Store:
             ).fetchone()
         return dict(row)
 
+    def sent_total(self, customer):
+        with self.lock:
+            row = self.db.execute(
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM payments "
+                "WHERE customer = ?",
+                (customer,),
+            ).fetchone()
+        return row[0]
+
     def get(self, customer, payment_id):
         with self.lock:
             row = self.db.execute(
