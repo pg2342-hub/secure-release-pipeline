@@ -95,9 +95,9 @@ def osv(data):
                     set(group["ids"]) | {a for v in known for a in v.get("aliases", [])}
                 )
                 titles = [v["summary"] for v in known if v.get("summary")]
-                fixes = [
-                    f for v in known for f in fixed_versions(v, item["package"]["name"])
-                ]
+                # One advisory without a fix means updating does not clear the group.
+                each = [fixed_versions(v, item["package"]["name"]) for v in known]
+                fixes = max(each) if each and all(each) else []
                 found.append(
                     {
                         "kind": "dependencies",
@@ -109,6 +109,7 @@ def osv(data):
                         "where": "{name} {version}".format(**item["package"]),
                         "package": item["package"]["name"].lower(),
                         "fix": fixes[-1] if fixes else None,
+                        "no_fix": not fixes,
                     }
                 )
     return found
@@ -150,7 +151,8 @@ def merge(found):
                 old["severity"] = min(
                     old["severity"], item["severity"], key=ORDER.index
                 )
-                old["fix"] = old["fix"] or item["fix"]
+                if not old.get("no_fix"):
+                    old["fix"] = old["fix"] or item["fix"]
                 break
         else:
             merged.append(dict(item))
@@ -197,6 +199,7 @@ def main(folder, out):
     keep = [x for x in found if x["decision"] != "noted"]
     for x in keep:
         x.pop("names", None)
+        x.pop("no_fix", None)
         x["title"] = x["title"][:160]
     result = {
         "total": len(found),

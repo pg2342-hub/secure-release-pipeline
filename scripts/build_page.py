@@ -67,6 +67,12 @@ def checks(title, rows):
     )
 
 
+def what_to_do(item):
+    if item.get("fix"):
+        return f"Update to {esc(item['fix'])}"
+    return "Fix the code" if item["kind"] == "code" else "Replace the package"
+
+
 def found(data):
     scans = data["scans"]
     counts = ", ".join(f"{n} {s}" for s, n in scans["counts"].items()) or "nothing"
@@ -75,7 +81,7 @@ def found(data):
         f"<tr><td><b>{esc(x['id'])}</b><div class='ch'>{esc(x['title'])}</div></td>"
         f"<td>{esc(x['where'])}<div class='ch'>found by {esc(x['scanner'])}</div></td>"
         f"<td><span class='sev sev-{x['severity']}'>{x['severity']}</span></td>"
-        f"<td>{'Update to ' + esc(x['fix']) if x.get('fix') else 'Fix the code'}</td></tr>"
+        f"<td>{what_to_do(x)}</td></tr>"
         for x in items
     )
     table = (

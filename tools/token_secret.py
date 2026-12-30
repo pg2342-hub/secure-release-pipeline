@@ -4,7 +4,7 @@ import json
 import secrets
 import time
 
-from jose import jwt
+import jwt
 
 key = secrets.token_hex(32)
 claims = {"sub": "release-check", "exp": int(time.time()) + 6 * 3600}

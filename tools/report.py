@@ -76,7 +76,9 @@ def next_steps(data):
     steps = []
     for x in (data["scans"] or {}).get("findings", []):
         if x["decision"] == "blocks":
-            do = f"update to {x['fix']}" if x.get("fix") else "fix it"
+            do = f"update to {x['fix']}" if x.get("fix") else "fix the code"
+            if x["kind"] != "code" and not x.get("fix"):
+                do = "no update fixes this, so replace the package"
             steps.append(("Payments team", f"{x['id']} in {x['where']}: {do}"))
         if x["decision"] == "accepted":
             steps.append(

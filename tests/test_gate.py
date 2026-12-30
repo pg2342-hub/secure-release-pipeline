@@ -73,6 +73,12 @@ def test_two_scanners_seeing_one_flaw_count_once():
     assert merged[0]["severity"] == "critical"
 
 
+def test_a_second_scanner_cannot_add_a_fix_that_does_not_clear_the_flaw():
+    osv = finding(fix=None, no_fix=True)
+    merged = findings.merge([osv, finding(scanner="Trivy", names=["CVE-1"])])
+    assert merged[0]["fix"] is None
+
+
 def test_a_missing_scan_file_never_passes(tmp_path):
     with pytest.raises(SystemExit):
         findings.load(tmp_path, "semgrep.json")
