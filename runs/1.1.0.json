@@ -1,0 +1,87 @@
+{
+ "customer": "Example Bank",
+ "service": "Payments service",
+ "version": "1.1.0",
+ "run": "https://app.harness.io/ng/#/account/<account>/ci/orgs/default/projects/default_project/pipelines/secure_release/executions/PcmTQcfiQFi9Bqt7axQahw/pipeline",
+ "started": "1798656087443",
+ "tests": "10",
+ "scans": {
+  "total": 161,
+  "counts": {
+   "critical": 1,
+   "high": 20,
+   "medium": 69,
+   "low": 37,
+   "unknown": 34
+  },
+  "blocking": 5,
+  "no_fix_yet": 16,
+  "findings": [
+   {
+    "kind": "dependencies",
+    "scanner": "OSV and Trivy",
+    "id": "CVE-2024-33663",
+    "title": "python-jose algorithm confusion guard bypassed by DER-encoded public keys",
+    "severity": "critical",
+    "where": "python-jose 3.3.0",
+    "package": "python-jose",
+    "fix": null,
+    "decision": "blocks"
+   },
+   {
+    "kind": "dependencies",
+    "scanner": "OSV and Trivy",
+    "id": "CVE-2024-23342",
+    "title": "Minerva timing attack on P-256 in python-ecdsa",
+    "severity": "high",
+    "where": "ecdsa 0.19.2",
+    "package": "ecdsa",
+    "fix": null,
+    "decision": "blocks"
+   },
+   {
+    "kind": "code",
+    "scanner": "Semgrep",
+    "id": "sql-built-from-text",
+    "title": "This query is built out of text, so a caller can change what it asks for. Pass the values as parameters.",
+    "severity": "high",
+    "where": "service/payments/store.py:49",
+    "decision": "blocks"
+   },
+   {
+    "kind": "dependencies",
+    "scanner": "OSV and Trivy",
+    "id": "CVE-2026-48818",
+    "title": "Starlette: SSRF and NTLM credential theft via UNC paths in StaticFiles on Windows",
+    "severity": "high",
+    "where": "starlette 0.50.0",
+    "package": "starlette",
+    "fix": "1.1.0",
+    "decision": "blocks"
+   },
+   {
+    "kind": "dependencies",
+    "scanner": "OSV and Trivy",
+    "id": "CVE-2026-54283",
+    "title": "Starlette: request.form() limits silently ignored for application/x-www-form-urlencoded enable DoS",
+    "severity": "high",
+    "where": "starlette 0.50.0",
+    "package": "starlette",
+    "fix": "1.3.1",
+    "decision": "blocks"
+   }
+  ]
+ },
+ "image": "",
+ "approval": "person",
+ "approval_action": "",
+ "approved_by": "",
+ "commit": "7ff9764a77c90a7466462462de0f9c3e1023220d",
+ "approval_note": "",
+ "canary": [],
+ "after": [],
+ "rollback": [],
+ "previous": "",
+ "outcome": "blocked",
+ "seconds": 180
+}

@@ -1,0 +1,70 @@
+{
+ "customer": "Example Bank",
+ "service": "Payments service",
+ "version": "1.2.0",
+ "run": "https://app.harness.io/ng/#/account/<account>/ci/orgs/default/projects/default_project/pipelines/secure_release/executions/M2m9dvnIS9a8Nl58aH9M1A/pipeline",
+ "started": "1798655520475",
+ "tests": "12",
+ "scans": {
+  "total": 151,
+  "counts": {
+   "high": 16,
+   "medium": 64,
+   "low": 37,
+   "unknown": 34
+  },
+  "blocking": 0,
+  "no_fix_yet": 16,
+  "findings": []
+ },
+ "image": "sha256:6cbd8a8e585829e3eeda71156ae396d7f396a1999fdb8548121c60c0260fba10",
+ "approval": "practice",
+ "approval_action": "",
+ "approved_by": "",
+ "commit": "6051990e8859337d0ebe55647d932b3535f7e0ce",
+ "approval_note": "",
+ "canary": [
+  {
+   "name": "Service answers",
+   "ok": true,
+   "seen": "HTTP 200"
+  },
+  {
+   "name": "Right version",
+   "ok": true,
+   "seen": "1.2.0"
+  },
+  {
+   "name": "Same image that was scanned",
+   "ok": true,
+   "seen": "sha256:6cbd8a8e5858"
+  },
+  {
+   "name": "Refuses a caller without a token",
+   "ok": true,
+   "seen": "HTTP 401"
+  },
+  {
+   "name": "Payments sent and found again",
+   "ok": false,
+   "seen": "0 of 100, answers: 100 x HTTP 200  100 x HTTP 500  "
+  },
+  {
+   "name": "95% of calls under 300 ms",
+   "ok": true,
+   "seen": "5 ms"
+  }
+ ],
+ "after": [],
+ "rollback": [
+  {
+   "name": "Every answer comes from 1.1.1",
+   "ok": true,
+   "seen": "40 of 40"
+  }
+ ],
+ "previous": "1.1.1",
+ "outcome": "pulled back",
+ "run_id": "M2m9dvnIS9a8Nl58aH9M1A",
+ "seconds": 186
+}

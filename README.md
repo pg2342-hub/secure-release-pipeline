@@ -8,7 +8,9 @@ The three reports are at [pranavgudise.dev/secure-release-pipeline](https://pran
 
 | Release | What is in it | What happened |
 |---|---|---|
-RESULTS
+| 1.1.0 | A new search | Blocked by five findings from the scans |
+| 1.1.1 | The fixes | Released. All six checks passed on the trial copy and again after the full release |
+| 1.2.0 | A total limit per customer | Pulled back. It failed 100 of 100 test payments on the trial copy, and all 40 answers afterwards came from 1.1.1 |
 
 Three problems were planted. 1.1.0 builds its search query out of the caller's text, which lets one customer read another's payments, and uses a token library with a critical flaw (CVE-2024-33663). 1.2.0 reads a setting that is missing from the Kubernetes file. It passes its tests and every scan, reports itself healthy, and fails on the first payment.
 
@@ -16,7 +18,7 @@ What I did not plan:
 
 - The public Semgrep rules missed the planted query, because it is split over two strings. [`security/semgrep.yml`](security/semgrep.yml) adds a rule that finds it.
 - The scans found two high flaws in the web framework, so 1.1.1 updates it.
-- The newest `python-jose` still had the critical flaw. 1.1.1 moves to PyJWT.
+- The newest `python-jose` still had the critical flaw, and it brings along `ecdsa`, which has a high one with no fix. 1.1.1 moves to PyJWT.
 
 ## What the pipeline does
 
