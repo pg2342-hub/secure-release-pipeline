@@ -186,7 +186,8 @@ STO_STEPS
                   type: HarnessApproval
                   name: A person approves
                   identifier: approve
-                  timeout: 2h
+                  # The free plan ends a stage after an hour, and the deploy needs a few minutes.
+                  timeout: 50m
                   when:
                     stageStatus: Success
                     condition: <+pipeline.variables.approval> == "person"

@@ -129,6 +129,8 @@ def main(approval, versions):
             facts["run"] = facts["run"].replace(harness.account, "<account>")
             (out / f"{version}.json").write_text(json.dumps(facts, indent=1) + "\n")
             print("FACTS " + json.dumps(facts), flush=True)
+        if facts and facts["outcome"] == "not deployed":
+            raise SystemExit(f"{version} was not approved, so the next one has to wait")
     (out / "order.json").write_text(json.dumps(versions) + "\n")
     if missing:
         raise SystemExit(f"No report came back for {', '.join(missing)}")
