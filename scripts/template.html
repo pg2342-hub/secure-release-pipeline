@@ -71,11 +71,15 @@
 <h2 id="how">How a release gets through</h2>
 <p class="point">Harness runs the tests, builds the image and runs four open source scanners. A gate stops the release if any of them finds a secret, or a high or critical flaw in the code or its packages. A person then approves. One trial copy goes live beside the old version and has to pass six checks before the rest follow. If a check fails, Harness puts the old version back and the pipeline confirms customers are on it.</p>
 <ul>{{SCANNERS}}</ul>
-<h2 id="planted">What was planted</h2>
-<p class="point">Two problems were put in on purpose. Version 1.1.0 has a search that lets a caller read other customers' payments, and a sign-in package with a known critical flaw. Version 1.2.0 needs a setting that nobody added to the deployment, so it starts up healthy, passes every scan, and then fails on the first payment.</p>
+<h2 id="planted">What was planted, and what was not</h2>
+<p class="point">Three problems were put in on purpose. Version 1.1.0 has a search that lets a caller read other customers' payments, and a token library with a known critical flaw. Version 1.2.0 needs a setting that nobody added to the deployment, so it starts up healthy, passes every scan, and then fails on the first payment.</p>
+<p>The rest was not planned:</p>
+<ul><li>The public Semgrep rules missed the planted search flaw, because the query is split over two strings. The pipeline now carries its own rule for it.</li>
+<li>The scans found two serious flaws in the web framework, which 1.1.1 updates.</li>
+<li>The newest version of the token library still had the critical flaw, so 1.1.1 uses a different library.</li></ul>
 </div>
 <aside class="side" aria-label="About this build">
-<nav aria-label="On this page"><a href="#report">The report</a><a href="#how">How a release gets through</a><a href="#planted">What was planted</a></nav>
+<nav aria-label="On this page"><a href="#report">The report</a><a href="#how">How a release gets through</a><a href="#planted">What was planted, and what was not</a></nav>
 <div><h3>Data</h3><p>The bank, its service and its payments are invented. The scan findings are real entries from public vulnerability databases.</p></div>
 <div><h3>Run it yourself</h3><p>Needs a free Harness account and its API key as a GitHub secret. A temporary Kubernetes cluster starts for each run.</p><pre>python tools/setup.py
 bash tools/cluster.sh

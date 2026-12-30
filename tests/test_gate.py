@@ -123,3 +123,14 @@ def test_pulled_back_needs_proof_the_old_version_answers(monkeypatch):
 
 def test_scan_that_never_ran_is_not_a_pass(monkeypatch):
     assert facts(monkeypatch, FINDINGS="<+x>")["outcome"] == "not finished"
+
+
+def test_two_flaws_in_one_package_become_one_task(monkeypatch):
+    flaws = [
+        finding(decision="blocks", id="CVE-1", fix="1.9.0"),
+        finding(decision="blocks", id="CVE-2", fix="1.10.0"),
+    ]
+    scans = {"total": 2, "counts": {"high": 2}, "blocking": 2, "findings": flaws}
+    steps = report.next_steps(facts(monkeypatch, FINDINGS=json.dumps(scans)))
+    assert steps[0][1] == "lib 1.0: update to 1.10.0 (CVE-1 and CVE-2)"
+    assert len(steps) == 2

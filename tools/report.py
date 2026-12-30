@@ -6,6 +6,7 @@ data as one JSON line between markers so the web page can be built from it.
 
 import json
 import os
+import re
 
 CUSTOMER = "Example Bank"
 SERVICE = "Payments service"
@@ -71,15 +72,27 @@ def headline(data):
     }[data["outcome"]]
 
 
+def version_key(text):
+    return [int(n) for n in re.findall(r"\d+", text)]
+
+
 def next_steps(data):
     failed = [c["name"].lower() for c in data["canary"] + data["after"] if not c["ok"]]
     steps = []
+    todo = {}
     for x in (data["scans"] or {}).get("findings", []):
         if x["decision"] == "blocks":
-            do = f"update to {x['fix']}" if x.get("fix") else "fix the code"
-            if x["kind"] != "code" and not x.get("fix"):
-                do = "no update fixes this, so replace the package"
-            steps.append(("Payments team", f"{x['id']} in {x['where']}: {do}"))
+            todo.setdefault(x["where"], []).append(x)
+    for where, items in todo.items():
+        ids = " and ".join(x["id"] for x in items)
+        if items[0]["kind"] in ("code", "secrets"):
+            do = "fix the code"
+        elif all(x.get("fix") for x in items):
+            do = "update to " + max((x["fix"] for x in items), key=version_key)
+        else:
+            do = "no update fixes this, so replace the package"
+        steps.append(("Payments team", f"{where}: {do} ({ids})"))
+    for x in (data["scans"] or {}).get("findings", []):
         if x["decision"] == "accepted":
             steps.append(
                 (x["owner"], f"Remove {x['id']} in {x['where']} by {x['until']}")
