@@ -2,8 +2,9 @@
 
 import sys
 
-from harness import Harness
 from run import SHOW, keys, nodes
+
+from harness import Harness
 
 harness = Harness()
 newest = harness.call(

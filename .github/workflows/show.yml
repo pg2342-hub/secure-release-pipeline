@@ -1,6 +1,10 @@
 name: Show the newest run
 on:
   workflow_dispatch:
+    inputs:
+      arg:
+        description: Add the word log to print every log
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -11,4 +15,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q requests pyyaml
-      - run: python tools/show.py
+      - run: python tools/show.py ${{ inputs.arg }}
