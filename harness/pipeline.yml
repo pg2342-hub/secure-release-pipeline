@@ -48,7 +48,7 @@ pipeline:
                     shell: Bash
                     command: |
                       set -e
-                      docker run --rm -v "$PWD/app/service:/app" -v "$PWD/out:/out" -w /app python:3.12-slim sh -c \
+                      docker run --quiet --rm -v "$PWD/app/service:/app" -v "$PWD/out:/out" -w /app python:3.12-slim sh -c \
                         "pip install -q --root-user-action=ignore -r requirements-dev.txt && ruff check . && ruff format --check . && pytest -q -p no:cacheprovider --junitxml=/out/tests.xml"
                       export TESTS=$(grep -o 'tests="[0-9]*"' out/tests.xml | head -1 | tr -dc 0-9)
                     outputVariables:
@@ -66,7 +66,7 @@ pipeline:
                     command: |
                       set -e
                       docker build -q --pull --build-arg VERSION="<+pipeline.variables.version>" -t payments:candidate app/service
-                      docker run --rm payments:candidate pip freeze > out/installed.txt
+                      docker run --quiet --rm payments:candidate pip freeze > out/installed.txt
                       cat out/installed.txt
               - parallel:
                   - step:
@@ -78,7 +78,7 @@ pipeline:
                         command: |
                           set -e
                           for format in json sarif; do
-                            docker run --rm -v "$PWD:/work" zricethezav/gitleaks:v8.30.0 git /work/app --no-banner \
+                            docker run --quiet --rm -v "$PWD:/work" zricethezav/gitleaks:v8.30.0 git /work/app --no-banner \
                               --exit-code 0 --redact --report-format $format --report-path /work/out/gitleaks.$format
                           done
                   - step:
@@ -89,7 +89,7 @@ pipeline:
                         shell: Bash
                         command: |
                           set -e
-                          docker run --rm -v "$PWD:/work" -w /work/app semgrep/semgrep:latest semgrep scan --metrics=off \
+                          docker run --quiet --rm -v "$PWD:/work" -w /work/app semgrep/semgrep:latest semgrep scan --metrics=off \
                             --config p/python --config p/security-audit --config p/sql-injection --config p/dockerfile --config p/kubernetes \
                             --json-output=/work/out/semgrep.json --sarif-output=/work/out/semgrep.sarif service k8s
                   - step:
@@ -100,9 +100,9 @@ pipeline:
                         shell: Bash
                         command: |
                           for format in json sarif; do
-                            docker run --rm -v "$PWD/out:/work" ghcr.io/google/osv-scanner:latest scan source \
-                              -L requirements.txt:/work/installed.txt --format $format --output /work/osv.$format
-                            code=$?
+                            code=0
+                            docker run --quiet --rm -v "$PWD/out:/work" ghcr.io/google/osv-scanner:latest scan source \
+                              -L requirements.txt:/work/installed.txt --format $format --output-file /work/osv.$format || code=$?
                             # 1 means it found something, which the release gate judges later.
                             [ $code -le 1 ] || exit $code
                           done
@@ -114,7 +114,7 @@ pipeline:
                         shell: Bash
                         command: |
                           set -e
-                          trivy() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/out:/work" aquasec/trivy:latest "$@"; }
+                          trivy() { docker run --quiet --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/out:/work" aquasec/trivy:latest "$@"; }
                           trivy image --quiet --scanners vuln --format json --output /work/trivy.json payments:candidate
                           trivy convert --format sarif --output /work/trivy.sarif /work/trivy.json
               - step:
