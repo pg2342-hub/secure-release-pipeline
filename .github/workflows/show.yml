@@ -1,0 +1,14 @@
+name: Show the newest run
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    env:
+      HARNESS_API_KEY: ${{ secrets.HARNESS_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q requests pyyaml
+      - run: python tools/show.py
